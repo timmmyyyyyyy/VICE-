@@ -442,6 +442,11 @@ CoreConfigResult parse_core_config(std::string_view ini_text)
                 continue;
             }
             parsed.enable_overlay = enabled;
+        } else if (key == "enable_map_pause_hooks") {
+            if (!parse_bool(value, parsed.enable_map_pause_hooks)) {
+                note(line_number, "enable_map_pause_hooks must be true, false, 1, or 0");
+                continue;
+            }
         } else if (key == "enable_save_blob") {
             bool enabled = true;
             if (!parse_bool(value, enabled)) {
