@@ -38,6 +38,8 @@ struct CoreConfig {
     // Set false in vise.ini to disable hooking xgameruntime.dll story-save blobs
     // (workaround for runners whose save subsystem rejects external runtime hooks).
     bool enable_save_blob = true;
+    // Disable optional Pause, Settings, and Map detours when unused.
+    bool enable_map_pause_hooks = true;
     // For debugging plugins: stop the game's own 30 s hang check (see
     // vise/game_watchdog.hpp), so a breakpoint does not end the game.
     bool stop_game_watchdog = false;
