@@ -79,7 +79,7 @@ jobs:
           $offlinePackages = @(Get-ChildItem -LiteralPath 'build/dist' -Filter 'VISE-Offline-Luau-*-windows-x64.zip' -File)
           if ($offlinePackages.Count -ne 1) { throw 'Expected one VISE offline Luau SDK ZIP' }
 
-          $assetsDir = 'build/release-assets'
+          $assetsDir = Join-Path $env:GITHUB_WORKSPACE 'build/release-assets'
           New-Item -ItemType Directory -Path $assetsDir -Force | Out-Null
           Copy-Item -LiteralPath $runnerPackages[0].FullName -Destination (Join-Path $assetsDir 'VISE-Runner-Bundle-0.8.1-windows-x64.zip') -Force
           Copy-Item -LiteralPath $offlinePackages[0].FullName -Destination (Join-Path $assetsDir 'VISE-Developer-SDK-0.8.1-windows-x64.zip') -Force
