@@ -90,39 +90,12 @@ jobs:
           }
           Set-Content -LiteralPath (Join-Path $assetsDir 'SHA256SUMS.txt') -Value $checksumLines -Encoding ascii
 
-      - name: Publish GitHub Release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $tag = 'v0.8.1'
-          $notes = @'
-          ## VISE v0.8.1 — Windows x64
-
-          This release carries the Issue #311 performance changes in the fork:
-          - Cache failed phone TLS-block probes per thread so the same exhausted scan is not repeated on every call.
-          - Cache per-thread stack-guarantee setup, avoiding repeated stack-guarantee and virtual-memory queries.
-          - Add the enable_map_pause_hooks configuration switch to disable optional Pause, Settings, and Map detours when they are not needed.
-
-          The Windows x64 package is built with MSVC Release, warnings treated as errors, and the repository's CTest suite. The offline Luau SDK package is smoke-tested before publication.
-
-          ### Install
-          Download VISE-Runner-Bundle-0.8.1-windows-x64.zip, extract the full archive, and run Install-VISE.cmd.
-          '@
-
-          $assetDir = (Resolve-Path 'build/release-assets').Path
-          $runner = Join-Path $assetDir 'VISE-Runner-Bundle-0.8.1-windows-x64.zip'
-          $sdk = Join-Path $assetDir 'VISE-Developer-SDK-0.8.1-windows-x64.zip'
-          $checksums = Join-Path $assetDir 'SHA256SUMS.txt'
-          foreach ($asset in @($runner, $sdk, $checksums)) {
-            if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) { throw "Release asset missing: $asset" }
-          }
-
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $runner $sdk $checksums --clobber
-          } else {
-            gh release create $tag $runner $sdk $checksums --title 'VISE v0.8.1' --notes $notes --target $env:GITHUB_SHA
-          }
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload Windows release assets for manual publishing
+        uses: actions/upload-artifact@v4
+        with:
+          name: VISE-0.8.1-Windows-x64-release-assets
+          path: |
+            build/release-assets/*.zip
+            build/release-assets/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
