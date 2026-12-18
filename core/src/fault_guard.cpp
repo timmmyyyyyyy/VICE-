@@ -118,16 +118,22 @@ constexpr ULONG kMinThreadStackGuaranteeBytes = 64u * 1024u;
 
 void ensure_thread_stack_guarantee() noexcept
 {
-    ULONG current = 0u;
-    if (SetThreadStackGuarantee(&current) == 0)
-        return;
-    if (current >= kMinThreadStackGuaranteeBytes)
-        return;
-
     thread_local const void* tl_configured_stack_base = nullptr;
     const auto* tib = reinterpret_cast<const NT_TIB*>(NtCurrentTeb());
-    if (current > 0u && tib != nullptr && tib->StackBase == tl_configured_stack_base)
+    if (tib != nullptr && tib->StackBase == tl_configured_stack_base)
         return;
+
+    ULONG current = 0u;
+    if (SetThreadStackGuarantee(&current) == 0) {
+        if (tib != nullptr)
+            tl_configured_stack_base = tib->StackBase;
+        return;
+    }
+    if (current >= kMinThreadStackGuaranteeBytes) {
+        if (tib != nullptr)
+            tl_configured_stack_base = tib->StackBase;
+        return;
+    }
 
     ULONG desired = kMinThreadStackGuaranteeBytes;
     int stack_probe = 0;
@@ -169,7 +175,8 @@ void ensure_thread_stack_guarantee() noexcept
         }
     }
 
-    if (ok && tib != nullptr)
+    // Cache the first attempt even if Windows refuses to raise the guarantee.
+    if (tib != nullptr)
         tl_configured_stack_base = tib->StackBase;
 }
 
