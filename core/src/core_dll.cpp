@@ -6416,7 +6416,7 @@ private:
                     (g_game_ui.page_ready ? "ready (text and button hooks installed)"
                                           : "unavailable"));
 
-            if (g_game_ui.pause_symbols_ok && g_game_ui.page_ready) {
+            if (config.enable_map_pause_hooks && g_game_ui.pause_symbols_ok && g_game_ui.page_ready) {
                 auto& tr = vise::core::game_ui_pause_trampolines();
                 constexpr std::array<uint8_t, 19> parse_prologue = {
                     0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56,
@@ -6473,7 +6473,7 @@ private:
             log(VISE_LOG_INFO, std::string("game ui pause rows: ") +
                                    (g_game_ui.pause_ready ? "ready" : "unavailable"));
 
-            if (g_game_ui.settings_symbols_ok && text_hook_ok) {
+            if (config.enable_map_pause_hooks && g_game_ui.settings_symbols_ok && text_hook_ok) {
                 constexpr std::array<uint8_t, 19> count_prologue = {
                     0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x28, 0x48,
                     0x89, 0xCF, 0x48, 0x8B, 0x89, 0x20, 0x02, 0x00, 0x00,
@@ -6715,7 +6715,7 @@ private:
 
             // vise_core is already pinned for live detours and blip records.
             bool map_ok = false;
-            if (g_game_ui.map_symbols_ok) {
+            if (config.enable_map_pause_hooks && g_game_ui.map_symbols_ok) {
                 constexpr std::array<uint8_t, 6> search_prologue = {
                     0x56, 0x66, 0x85, 0xD2, 0x74, 0x4D,
                 };
@@ -6757,7 +6757,7 @@ private:
             bool map_sprites_ok = false;
             bool map_list_sprites_ok = false;
             bool map_sizing_ok = false;
-            if (g_game_ui.map_sprites_symbols_ok) {
+            if (config.enable_map_pause_hooks && g_game_ui.map_sprites_symbols_ok) {
                 constexpr std::array<uint8_t, 8> sprite_lookup_prologue = {
                     0x56, 0x0F, 0xB7, 0x15, 0x78, 0x72, 0xCD, 0x07,
                 };
@@ -6805,7 +6805,7 @@ private:
 
             bool map_rows_ok = false;
             bool map_row_colour_ok = false;
-            if (map_ok && phone_ok && text_hook_ok && g_game_ui.map_rows_symbols_ok) {
+            if (config.enable_map_pause_hooks && map_ok && phone_ok && text_hook_ok && g_game_ui.map_rows_symbols_ok) {
                 auto& tr = vise::core::game_ui_map_row_trampolines();
                 constexpr std::array<uint8_t, 10> cat_setter_prologue = {
                     0x56, 0x57, 0x53, 0x4C, 0x8B, 0x0D, 0x3E, 0x1B, 0x64, 0x06,
