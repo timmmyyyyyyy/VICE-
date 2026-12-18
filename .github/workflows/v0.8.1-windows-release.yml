@@ -1,0 +1,128 @@
+name: VISE v0.8.1 Windows release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/v0.8.1-windows-release.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vise-v0.8.1-windows-release
+  cancel-in-progress: false
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configure MSVC x64 Release
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DVISE_BUILD_HOSTS=ON -DVISE_BUILD_PLUGINS=ON -DVISE_BUILD_ADAPTERS=ON -DVISE_BUILD_LUAU_TESTS=ON -DVISE_BUILD_LUAU_PLUGIN=ON -DVISE_BUILD_MENU_PLUGIN=ON -DVISE_BUILD_VFS_PLUGIN=ON -DVISE_BUILD_MNK_PLUGIN=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+
+      - name: Build Windows x64 Release
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Run Windows tests
+        run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
+
+      - name: Package and verify offline Luau SDK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cpack --config build/CPackConfig.cmake -C Release -B build/dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $offlinePackages = @(Get-ChildItem -LiteralPath 'build/dist' -Filter 'VISE-Offline-Luau-*-windows-x64.zip' -File)
+          if ($offlinePackages.Count -ne 1) { throw 'Expected one Windows x64 offline Luau ZIP' }
+
+          ./scripts/verify-offline-luau-package.ps1 -Archive $offlinePackages[0].FullName -BuiltPlugin build/plugins/luau/Release/vise-luau.asi -BuiltDemo build/hosts/offline-demo/Release/vise-offline-demo.exe -BuiltSdkHost build/hosts/offline-demo/Release/vise-sdk-host.exe -BuiltModTest build/hosts/mod-test/Release/vise-mod-test.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/smoke-offline-mod-test.ps1 -Archive $offlinePackages[0].FullName -ExtractionParent build/dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/smoke-offline-luau-demo.ps1 -Archive $offlinePackages[0].FullName -ExtractionParent build/dist -VerifyStaticRuntime
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/smoke-offline-sdk-consumer.ps1 -Archive $offlinePackages[0].FullName -ExtractionParent (Split-Path -Parent $env:GITHUB_WORKSPACE)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/smoke-offline-luau-starter.ps1 -Archive $offlinePackages[0].FullName -ExtractionParent build/dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Fetch and verify pinned Kerosene bundle
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $kerosenePin = Get-Content -LiteralPath 'packaging/kerosene.json' -Raw | ConvertFrom-Json
+          $keroseneZipPath = Join-Path $env:RUNNER_TEMP $kerosenePin.asset
+          Invoke-WebRequest -Uri $kerosenePin.url -OutFile $keroseneZipPath -Headers @{ 'User-Agent' = 'VISE-Release-Builder' }
+          $keroseneActualSha = (Get-FileHash -LiteralPath $keroseneZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($keroseneActualSha -cne $kerosenePin.sha256.ToLowerInvariant()) {
+            throw "Pinned Kerosene SHA-256 mismatch: expected $($kerosenePin.sha256), got $keroseneActualSha"
+          }
+          "KEROSENE_ZIP=$keroseneZipPath" >> $env:GITHUB_ENV
+          "KEROSENE_TAG=$($kerosenePin.tag)" >> $env:GITHUB_ENV
+
+      - name: Package Windows runner bundle
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./scripts/package-runner-bundle.ps1 -BuildDir build -Config Release -OutDir build/dist -Version '0.8.1' -IncludeLuau -IncludeMenu -IncludeVfs -IncludeMnk -KeroseneZip $env:KEROSENE_ZIP -KeroseneTag $env:KEROSENE_TAG
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $runnerPackages = @(Get-ChildItem -LiteralPath 'build/dist' -Filter 'VISE-Runner-Bundle-0.8.1-windows-x64.zip' -File)
+          if ($runnerPackages.Count -ne 1) { throw 'Expected one VISE Windows x64 runner bundle ZIP' }
+
+          $offlinePackages = @(Get-ChildItem -LiteralPath 'build/dist' -Filter 'VISE-Offline-Luau-*-windows-x64.zip' -File)
+          if ($offlinePackages.Count -ne 1) { throw 'Expected one VISE offline Luau SDK ZIP' }
+
+          $assetsDir = 'build/release-assets'
+          New-Item -ItemType Directory -Path $assetsDir -Force | Out-Null
+          Copy-Item -LiteralPath $runnerPackages[0].FullName -Destination (Join-Path $assetsDir 'VISE-Runner-Bundle-0.8.1-windows-x64.zip') -Force
+          Copy-Item -LiteralPath $offlinePackages[0].FullName -Destination (Join-Path $assetsDir 'VISE-Developer-SDK-0.8.1-windows-x64.zip') -Force
+
+          $checksumLines = foreach ($file in Get-ChildItem -LiteralPath $assetsDir -File | Sort-Object Name) {
+            $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            '{0}  {1}' -f $hash, $file.Name
+          }
+          Set-Content -LiteralPath (Join-Path $assetsDir 'SHA256SUMS.txt') -Value $checksumLines -Encoding ascii
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v0.8.1'
+          $notes = @'
+          ## VISE v0.8.1 — Windows x64
+
+          This release carries the Issue #311 performance changes in the fork:
+          - Cache failed phone TLS-block probes per thread so the same exhausted scan is not repeated on every call.
+          - Cache per-thread stack-guarantee setup, avoiding repeated stack-guarantee and virtual-memory queries.
+          - Add the enable_map_pause_hooks configuration switch to disable optional Pause, Settings, and Map detours when they are not needed.
+
+          The Windows x64 package is built with MSVC Release, warnings treated as errors, and the repository's CTest suite. The offline Luau SDK package is smoke-tested before publication.
+
+          ### Install
+          Download VISE-Runner-Bundle-0.8.1-windows-x64.zip, extract the full archive, and run Install-VISE.cmd.
+          '@
+
+          $assetDir = (Resolve-Path 'build/release-assets').Path
+          $runner = Join-Path $assetDir 'VISE-Runner-Bundle-0.8.1-windows-x64.zip'
+          $sdk = Join-Path $assetDir 'VISE-Developer-SDK-0.8.1-windows-x64.zip'
+          $checksums = Join-Path $assetDir 'SHA256SUMS.txt'
+          foreach ($asset in @($runner, $sdk, $checksums)) {
+            if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) { throw "Release asset missing: $asset" }
+          }
+
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $runner $sdk $checksums --clobber
+          } else {
+            gh release create $tag $runner $sdk $checksums --title 'VISE v0.8.1' --notes $notes --target $env:GITHUB_SHA
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
