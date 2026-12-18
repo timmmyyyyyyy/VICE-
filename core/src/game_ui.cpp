@@ -7636,6 +7636,11 @@ uint64_t phone_title_tls_block() noexcept
     if (tls_array < 0x10000u)
         return 0u;
 
+    // Cache a miss per thread: non-script UI threads cannot resolve the title TLS block.
+    thread_local uint64_t tl_failed_tls_array = 0u;
+    if (tl_failed_tls_array == tls_array)
+        return 0u;
+
     const int32_t cached = g_phone_tls_slot.load(std::memory_order_acquire);
     if (cached >= 0) {
         uint64_t block = 0u;
@@ -7691,6 +7696,7 @@ uint64_t phone_title_tls_block() noexcept
             return block;
         }
     }
+    tl_failed_tls_array = tls_array;
     return 0u;
 }
 #endif
